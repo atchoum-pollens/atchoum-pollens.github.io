@@ -1,0 +1,59 @@
+name: Prévision du jour
+on:
+  schedule:
+    # Copernicus publie les 4 jours vers 10 h UTC. Les passages suivants ne font rien si tout est déjà en ligne.
+    - cron: "23 10 * * *"
+    - cron: "47 12 * * *"
+    - cron: "11 16 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: prevision
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CLE: ${{ secrets.ADS_KEY != '' }}
+    environment:
+      name: github-pages
+      url: ${{ steps.mise-en-ligne.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest
+      - id: adresse
+        uses: actions/configure-pages@v6
+      - if: env.CLE != 'true'
+        run: echo "::warning::Le secret ADS_KEY n'existe pas encore, rien n'est téléchargé."
+      - if: env.CLE == 'true'
+        run: python lire.py public "${{ steps.adresse.outputs.base_url }}"
+        env:
+          CDSAPI_URL: https://ads.atmosphere.copernicus.eu/api
+          CDSAPI_KEY: ${{ secrets.ADS_KEY }}
+      - if: hashFiles('public/etat.json') != ''
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+          retention-days: 1
+      - id: mise-en-ligne
+        if: hashFiles('public/etat.json') != ''
+        uses: actions/deploy-pages@v5
+      # GitHub arrête les tâches planifiées d'un dépôt public resté 60 jours sans activité.
+      - run: |
+          date -u +%Y-%m > mois.txt
+          git add mois.txt
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Toujours actif"
+          git push
