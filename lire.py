@@ -31,7 +31,7 @@ PUBLISHED = POLLENS + ["dust", "pm2_5", "ozone", "european_aqi"]
 # 0,3 point d'écart moyen à Milan, au Caire, à Tunis et à Sydney.
 BANDS = {"pm2_5": (5, 15, 50, 90, 140), "pm10": (15, 45, 120, 195, 270), "no2": (10, 25, 60, 100, 150),
          "ozone": (60, 100, 120, 160, 180), "so2": (20, 40, 125, 190, 275)}
-VERSION = 4  # à augmenter quand le calcul change, pour republier une journée déjà en ligne
+VERSION = 5  # à augmenter quand le calcul ou les pages changent, pour republier une journée déjà en ligne
 
 
 def warn(*words):
