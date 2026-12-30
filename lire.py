@@ -15,6 +15,7 @@ import shutil
 import sys
 import tempfile
 import urllib.request
+import warnings
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -31,7 +32,7 @@ PUBLISHED = POLLENS + ["dust", "pm2_5", "ozone", "european_aqi"]
 # 0,3 point d'écart moyen à Milan, au Caire, à Tunis et à Sydney.
 BANDS = {"pm2_5": (5, 15, 50, 90, 140), "pm10": (15, 45, 120, 195, 270), "no2": (10, 25, 60, 100, 150),
          "ozone": (60, 100, 120, 160, 180), "so2": (20, 40, 125, 190, 275)}
-VERSION = 5  # à augmenter quand le calcul ou les pages changent, pour republier une journée déjà en ligne
+VERSION = 6  # à augmenter quand le calcul ou les pages changent, pour republier une journée déjà en ligne
 
 
 def warn(*words):
@@ -111,6 +112,24 @@ def write(folder, data, lat, lon, degrees, step, run):
         return sum(pool.map(tile, [(r, c) for r in np.unique(rows) for c in np.unique(cols)]))
 
 
+def maps(folder, zone, data, lat, lon, step, run):
+    """La carte : un fichier par variable, une valeur par jour (UTC) et par carré de 2 x 2 mailles, même format que les autres."""
+    folder.mkdir(parents=True, exist_ok=True)
+    per_day, r, c = 24 // step, len(lat) // 2, len(lon) // 2
+    pairs = lambda axis, n: np.round(axis[:2 * n].reshape(n, 2).mean(1), 3).tolist()
+    for name, b in data.items():
+        days = len(b) // per_day
+        v = decode(b[:days * per_day, :2 * r, :2 * c]).astype("float32").reshape(days, per_day, r, 2, c, 2)
+        # Pic du jour pour l'ozone et l'indice, moyenne du jour pour le reste, comme dans l'application.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # carrés sans aucune donnée
+            day = np.nanmean(v, axis=(3, 5))
+            day = np.nanmax(day, 1) if name in ("ozone", "european_aqi") else np.nanmean(day, 1)
+        head = {"run": run, "step": 24, "hours": days, "lat": pairs(lat, r), "lon": pairs(lon, c), "vars": [name]}
+        body = json.dumps(head, separators=(",", ":")).encode() + b"\n" + np.moveaxis(encode(day), 0, 2).tobytes()
+        (folder / f"{zone}_{name}.gz").write_bytes(gzip.compress(body, 9, mtime=0))
+
+
 def build(fetch, out, day):
     """[fetch](dataset, variable) rend le chemin du fichier reçu. Rend la liste de ce qui manque."""
     jobs = [(EUROPE, v) for v in [*POLLENS, "dust", *AIR]]
@@ -173,6 +192,10 @@ def build(fetch, out, day):
             data["european_aqi"] = encode(aqi(air))
         if data:
             print(folder, write(out / folder, data, lat, lon, degrees, step, run), "fichiers", list(data), flush=True)
+            try:
+                maps(out / "carte", folder, data, lat, lon, step, run)
+            except Exception as e:  # la carte ne doit jamais priver de la prévision
+                warn("carte", folder, type(e).__name__, e)
     return missing
 
 

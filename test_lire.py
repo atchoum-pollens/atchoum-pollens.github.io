@@ -74,6 +74,15 @@ class Tests(unittest.TestCase):
                 np.testing.assert_allclose(v, np.arange(97) + 10 * la + 3 * (lo + 30), rtol=0.022)
                 self.assertNotIn("birch_pollen", h["vars"])
                 self.assertNotIn("hazel_pollen", h["vars"])
+            # La carte : moyenne du jour, pic pour l'ozone, et un trou reste un trou.
+            h, v = cell(out / "carte" / "europe_olive_pollen.gz", "olive_pollen", 36.9, 10.2)
+            self.assertEqual((h["step"], h["hours"], len(h["lat"]), len(h["lon"])), (24, 4, 210, 350))
+            la, lo = min(h["lat"], key=lambda x: abs(x - 36.9)), min(h["lon"], key=lambda x: abs(x - 10.2))
+            np.testing.assert_allclose(v, 11.5 + 24 * np.arange(4) + 10 * la + 3 * (lo + 30), rtol=0.03)
+            self.assertTrue(np.isnan(cell(out / "carte" / "europe_birch_pollen.gz", "birch_pollen", 50, 10)[1]).all())
+            h, v = cell(out / "carte" / "monde_ozone.gz", "ozone", 40, -74)
+            self.assertEqual((h["step"], h["hours"], len(h["lat"]), len(h["lon"])), (24, 5, 225, 450))
+            np.testing.assert_allclose(v, 61.25, rtol=0.022)
             # Tokyo, Sydney, New York : densité de l'air 1,225 kg/m³ à 15 °C au niveau de la mer.
             for la, lo in ((35.68, 139.69), (-33.87, 151.2), (40.7, -74.0)):
                 f = out / "monde" / f"{int(np.floor(la / 4))}_{int(np.floor(lo / 4))}.gz"
